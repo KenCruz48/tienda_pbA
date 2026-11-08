@@ -2,6 +2,8 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@n
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { SolicitarOtpDto } from './dto/solicitar-dto';
+import { LoginOtpDto } from './dto/login-otp.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { GetUser } from './decorators/get-user.decorator';
 import { UsuarioEntity } from 'src/usuarios/entities/usuario.entity';
@@ -52,6 +54,41 @@ export class AuthController {
     @ApiUnauthorizedResponse({ description: 'Credenciales inválidas o cuenta inactiva' })
     login(@Body() loginDto: LoginDto){
         return this.authService.login(loginDto)
+    }
+
+    @Post('solicitar-otp')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Solicitar código OTP' })
+    @ApiOkResponse({
+        description: 'Código OTP enviado exitosamente al correo electrónico',
+        schema: {
+            example: {
+                message: 'Código OTP enviado exitosamente al correo electrónico',
+            },
+        },
+    })
+    @ApiBadRequestResponse({ description: 'El correo electrónico enviado no es válido' })
+    @ApiUnauthorizedResponse({ description: 'El correo no está registrado o la cuenta está inactiva' })
+    solicitarOtp(@Body() solicitarOtpDto: SolicitarOtpDto) {
+        return this.authService.solicitarCodigoOtp(solicitarOtpDto);
+    }
+
+    @Post('login-otp')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Iniciar sesión con código OTP' })
+    @ApiOkResponse({
+        description: 'Inicio de sesión con OTP exitoso',
+        schema: {
+            example: {
+                message: 'Inicio de sesión exitoso',
+                access_token: '******',
+            },
+        },
+    })
+    @ApiBadRequestResponse({ description: 'El correo o el código OTP no son válidos' })
+    @ApiUnauthorizedResponse({ description: 'Código OTP inválido, expirado o cuenta inactiva' })
+    loginOtp(@Body() loginOtpDto: LoginOtpDto) {
+        return this.authService.loginOtp(loginOtpDto);
     }
 
     //Crear la ruta de auth/perfil

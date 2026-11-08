@@ -6,6 +6,7 @@ import { LoginDto } from './dto/login.dto';
 import { JwtService } from '@nestjs/jwt';
 import { MailService } from 'src/mail/mail.service';
 import { SolicitarOtpDto } from './dto/solicitar-dto';
+import { LoginOtpDto } from './dto/login-otp.dto';
 
 @Injectable()
 export class AuthService {
@@ -98,5 +99,40 @@ export class AuthService {
             message: 'Código OTP enviado exitosamente al correo electrónico',
         }
 
+    }
+
+    async loginOtp(loginOtpDto: LoginOtpDto) {
+        const usuario = await this.usuariosService.findByEmail(loginOtpDto.email);
+
+        if (!usuario || !usuario.activo) {
+            throw new UnauthorizedException('Credenciales OTP inválidas');
+        }
+
+        if (
+            !usuario.otpCode ||
+            usuario.otpCode !== loginOtpDto.otpcode ||
+            !usuario.otpExpiresAt ||
+            usuario.otpExpiresAt <= new Date()
+        ) {
+            throw new UnauthorizedException('El código OTP es inválido o ha expirado');
+        }
+
+        await this.usuariosService.cleanOtpCode(
+            usuario.id,
+            usuario.otpCode,
+            usuario.otpExpiresAt,
+        );
+
+        const payload = {
+            sub: usuario.id,
+            email: usuario.email,
+            rol: usuario.rol?.nombre,
+        };
+        const token = await this.jwtService.signAsync(payload);
+
+        return {
+            message: 'Inicio de sesión exitoso',
+            access_token: token,
+        };
     }
 }
