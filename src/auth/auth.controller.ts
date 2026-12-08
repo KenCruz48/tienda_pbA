@@ -110,7 +110,16 @@ export class AuthController {
     getPerfil(@GetUser() usuario: UsuarioEntity) {
         return {
             message: 'Perfil del usuario obtenido con exito',
-            usuario
+            usuario: {
+                id: usuario.id,
+                nombre: usuario.nombre,
+                email: usuario.email,
+                activo: usuario.activo,
+                rolId: usuario.rolId,
+                rol: usuario.rol,
+                createdAt: usuario.createdAt,
+                updatedAt: usuario.updatedAt,
+            }
         }
     }
 }

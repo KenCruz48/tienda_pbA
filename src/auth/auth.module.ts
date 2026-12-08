@@ -4,6 +4,7 @@ import { AuthService } from './auth.service';
 import { UsuariosModule } from 'src/usuarios/usuarios.module';
 import { PassportModule } from '@nestjs/passport';
 import { JwtModule } from '@nestjs/jwt';
+import type { JwtSignOptions } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -18,7 +19,7 @@ import { MailModule } from 'src/mail/mail.module';
       useFactory: (configService: ConfigService) => ({
         secret: configService.getOrThrow<string>('JWT_SECRET'),
         signOptions:{
-          expiresIn: configService.get<string>('JWT_EXPIRES_IN', '1h') as any
+          expiresIn: configService.get<JwtSignOptions['expiresIn']>('JWT_EXPIRES_IN', '1h')
         }
       })
     })

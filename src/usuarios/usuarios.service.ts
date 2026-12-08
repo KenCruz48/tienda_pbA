@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
 import { RolService } from 'src/rol/rol.service';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -36,14 +36,14 @@ export class UsuariosService {
         //1. Validar que el email no este repetido
         const existe = await this.findByEmail(createUserDto.email);
         if (existe) {
-            throw new Error('El email ya esta registrado');
+            throw new ConflictException('El email ya esta registrado');
         }
 
         //2. Validar el rol asignado al usuario
         const rolId = createUserDto.rolId;
         const rol = await this.rolService.findOne(rolId);
         if (!rol) {
-            throw new Error('El rol asignado no existe');
+            throw new NotFoundException('El rol asignado no existe');
         }
 
         //3. Crear el usuario y guardarlo en la BD
@@ -56,7 +56,8 @@ export class UsuariosService {
         const guardado = await this.usuarioRepository.save(usuario);
 
         //4. Retornar el usuario creado y omitir la contraseña en la respuesta
-        const { password, ...usuarioSinPassword } = guardado;
+        const usuarioSinPassword: Partial<UsuarioEntity> = { ...guardado };
+        delete usuarioSinPassword.password;
 
         return usuarioSinPassword;
     }
@@ -65,7 +66,7 @@ export class UsuariosService {
     async saveOtpCode(usuarioId: number, otpCode: string, otpExpiresAt: Date): Promise<void> {
         const usuario = await this.findOne(usuarioId);
         if (!usuario) {
-            throw new Error('Usuario no encontrado');
+            throw new NotFoundException('Usuario no encontrado');
         }
         await this.usuarioRepository.update(usuarioId,
             {
@@ -76,15 +77,15 @@ export class UsuariosService {
 
     //Limpiar el codigo OTP y la fecha de expiracion en la base de datos
     async cleanOtpCode(usuarioId: number, otpCode: string, otpExpiresAt: Date): Promise<void> {
-        const usuario = await this.findOne(usuarioId);
-        if (!usuario) {
-            throw new Error('Usuario no encontrado');
-        }
-        await this.usuarioRepository.update(usuarioId,
+        const resultado = await this.usuarioRepository.update(
+            { id: usuarioId, otpCode, otpExpiresAt },
             {
                 otpCode: null,
                 otpExpiresAt: null
             });
+        if (resultado.affected !== 1) {
+            throw new UnauthorizedException('El código OTP es inválido o ha expirado');
+        }
     }
     
 }

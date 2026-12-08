@@ -59,7 +59,7 @@ export class ProductosService {
     const { categoriaId, ...productoData } = updateProductoDto;
 
     // Si envían un nuevo categoriaId, validamos la categoría con su servicio
-    if (categoriaId) {
+    if (categoriaId !== undefined) {
       const categoria = await this.categoriasService.findOne(categoriaId);
       producto.categoria = categoria;
     }
