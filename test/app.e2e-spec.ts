@@ -27,24 +27,45 @@ describe('Tienda API (HTTP con persistencia y correo simulados)', () => {
     rolId: 1,
     rol: { id: 1, nombre: 'Cliente' },
   };
-  const usuariosRepository = { findOne: jest.fn() };
+  const rolesQuery = {
+    where: jest.fn().mockReturnThis(),
+    andWhere: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
+    getOne: jest.fn().mockResolvedValue(null),
+    getMany: jest.fn().mockResolvedValue([]),
+  };
+  const usuariosQuery = {
+    leftJoinAndSelect: jest.fn().mockReturnThis(),
+    where: jest.fn().mockReturnThis(),
+    addSelect: jest.fn().mockReturnThis(),
+    getOne: jest.fn().mockResolvedValue(null),
+  };
+  const usuariosRepository = {
+    findOne: jest.fn(),
+    createQueryBuilder: jest.fn().mockReturnValue(usuariosQuery),
+    create: jest.fn((data: Partial<UsuarioEntity>) => data),
+    save: jest.fn((data: Partial<UsuarioEntity>) =>
+      Promise.resolve({ ...data, id: 1, activo: true, rolId: 1 }),
+    ),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
+  };
   const transporter = { sendMail: jest.fn() };
 
   beforeAll(async () => {
-    const query = {
-      where: jest.fn().mockReturnThis(),
-      andWhere: jest.fn().mockReturnThis(),
-      orderBy: jest.fn().mockReturnThis(),
-      getOne: jest.fn().mockResolvedValue(null),
-      getMany: jest.fn().mockResolvedValue([]),
-    };
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
     })
       .overrideModule(DatabaseModule)
       .useModule(TestDatabaseModule)
       .overrideProvider(ConfigService)
-      .useValue(new ConfigService({ JWT_SECRET: 'test-only-jwt-secret' }))
+      .useValue(
+        new ConfigService({
+          JWT_SECRET: 'test-only-jwt-secret',
+          JWT_EXPIRES_IN: '1h',
+          MAIL_USER: 'test@example.com',
+          MAIL_FROM: 'test@example.com',
+        }),
+      )
       .overrideProvider('MAIL_TRANSPORTER')
       .useValue(transporter)
       .overrideProvider(getRepositoryToken(Categoria))
@@ -58,7 +79,7 @@ describe('Tienda API (HTTP con persistencia y correo simulados)', () => {
         findOne: jest.fn().mockResolvedValue(null),
       })
       .overrideProvider(getRepositoryToken(RolEntity))
-      .useValue({ createQueryBuilder: jest.fn().mockReturnValue(query) })
+      .useValue({ createQueryBuilder: jest.fn().mockReturnValue(rolesQuery) })
       .overrideProvider(getRepositoryToken(UsuarioEntity))
       .useValue(usuariosRepository)
       .compile();
@@ -70,6 +91,9 @@ describe('Tienda API (HTTP con persistencia y correo simulados)', () => {
   });
 
   beforeEach(() => {
+    jest.clearAllMocks();
+    rolesQuery.getOne.mockReset().mockResolvedValue(null);
+    usuariosQuery.getOne.mockReset().mockResolvedValue(null);
     usuariosRepository.findOne.mockResolvedValue({
       ...usuario,
       password: 'hash-no-publico',
@@ -217,7 +241,63 @@ describe('Tienda API (HTTP con persistencia y correo simulados)', () => {
       .expect(401);
   });
 
-  it('no intenta enviar correos durante las comprobaciones HTTP', () => {
-    expect(transporter.sendMail).not.toHaveBeenCalled();
+  it('permite registrarse, iniciar sesión y usar el JWT para consultar el perfil', async () => {
+    rolesQuery.getOne.mockResolvedValueOnce(usuario.rol);
+    const register = await request(app.getHttpServer())
+      .post('/api/auth/register')
+      .send({
+        nombre: usuario.nombre,
+        email: usuario.email,
+        password: 'Secreto123',
+        rolId: usuario.rolId,
+      })
+      .expect(201);
+    expect(register.body as object).not.toHaveProperty('user.password');
+
+    const guardado = (await usuariosRepository.save.mock.results[0]
+      .value) as Partial<UsuarioEntity>;
+    usuariosQuery.getOne.mockResolvedValue(guardado);
+    const login = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ email: usuario.email, password: 'Secreto123' })
+      .expect(200);
+    const { access_token: token } = login.body as { access_token: string };
+    const payload = await jwtService.verifyAsync<{
+      sub: number;
+      email: string;
+    }>(token);
+    expect(payload).toMatchObject({ sub: usuario.id, email: usuario.email });
+    await request(app.getHttpServer())
+      .get('/api/auth/perfil')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+  });
+
+  it('solicita un OTP con correo simulado y permite iniciar sesión con ese código', async () => {
+    usuariosQuery.getOne.mockResolvedValue(usuario);
+    await request(app.getHttpServer())
+      .post('/api/auth/solicitar-otp')
+      .send({ email: usuario.email })
+      .expect(200);
+    expect(transporter.sendMail).toHaveBeenCalledTimes(1);
+
+    const [, otp] = usuariosRepository.update.mock.calls[0] as [
+      number,
+      { otpCode: string; otpExpiresAt: Date },
+    ];
+    expect(otp.otpCode).toMatch(/^\d{6}$/);
+    usuariosQuery.getOne.mockResolvedValue({ ...usuario, ...otp });
+    const login = await request(app.getHttpServer())
+      .post('/api/auth/login-otp')
+      .send({ email: usuario.email, otpcode: otp.otpCode })
+      .expect(200);
+    const { access_token: token } = login.body as { access_token: string };
+    await expect(
+      jwtService.verifyAsync<{ sub: number }>(token),
+    ).resolves.toMatchObject({ sub: usuario.id });
+    expect(usuariosRepository.update).toHaveBeenLastCalledWith(
+      { id: usuario.id, ...otp },
+      { otpCode: null, otpExpiresAt: null },
+    );
   });
 });

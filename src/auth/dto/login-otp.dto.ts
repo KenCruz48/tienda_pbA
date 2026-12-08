@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, Matches } from 'class-validator';
 
 export class LoginOtpDto {
     @ApiProperty({
@@ -14,8 +14,12 @@ export class LoginOtpDto {
     @ApiProperty({
         description: 'Código OTP de un solo uso',
         example: '123456',
+        pattern: '^\\d{6}$',
+        minLength: 6,
+        maxLength: 6,
     })
     @IsString()
     @IsNotEmpty()
+    @Matches(/^\d{6}$/)
     otpcode!: string;
 }

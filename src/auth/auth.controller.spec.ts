@@ -30,7 +30,7 @@ describe('AuthController', () => {
     expect(response.usuario).not.toHaveProperty('otpExpiresAt');
   });
 
-  it('documents email and password as separate login fields', async () => {
+  it('documents login fields, registration constraints and response codes', async () => {
     const module = await Test.createTestingModule({
       controllers: [AuthController],
       providers: [{ provide: AuthService, useValue: {} }],
@@ -49,6 +49,22 @@ describe('AuthController', () => {
           password: { format: 'password', writeOnly: true },
         },
       });
+      expect(document.components?.schemas?.RegisterDto).toMatchObject({
+        properties: {
+          nombre: { maxLength: 100 },
+          email: { maxLength: 150 },
+          rolId: { type: 'integer', minimum: 1 },
+        },
+      });
+      expect(document.components?.schemas?.LoginOtpDto).toMatchObject({
+        properties: { otpcode: { pattern: '^\\d{6}$' } },
+      });
+      expect(document.paths['/auth/register'].post?.responses).toHaveProperty(
+        '409',
+      );
+      expect(document.paths['/auth/register'].post?.responses).toHaveProperty(
+        '404',
+      );
     } finally {
       await app.close();
     }

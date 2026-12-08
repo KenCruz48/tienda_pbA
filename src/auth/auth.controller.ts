@@ -11,6 +11,8 @@ import {
     ApiBearerAuth,
     ApiBadRequestResponse,
     ApiCreatedResponse,
+    ApiConflictResponse,
+    ApiNotFoundResponse,
     ApiOkResponse,
     ApiOperation,
     ApiTags,
@@ -34,6 +36,8 @@ export class AuthController {
         },
     })
     @ApiBadRequestResponse({ description: 'Los datos enviados no son válidos' })
+    @ApiConflictResponse({ description: 'El correo electrónico ya está registrado' })
+    @ApiNotFoundResponse({ description: 'El rol asignado no existe' })
     register(@Body() registerDto: RegisterDto) {
         return this.authService.register(registerDto);
     }
